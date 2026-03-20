@@ -100,13 +100,17 @@ async function process() {
         const result = await sql`update ${sql(config.database.postgres.tableName)}
             set features_processing_start = now()
             where CTID IN (select CTID from ${sql(config.database.postgres.tableName)}
-                where features_processing_start is null order by created_at asc limit 1)
+                where features_processing_start is null
+                and blob_url is not null
+                order by created_at asc limit 1)
             returning id, blob_url`;
         if (!result.length) {
             break;
         }
         const url = result[0].blob_url;
-        const filename = url.split('/').slice(3)[0];
+        const filename = config.storage.s3.forcePathStyle
+          ? url.split('/').slice(4).join('/')
+          : url.split('/').slice(3).join('/');
         console.log('processing', url);
         const blob = await new Response(await storage.get(filename)).blob();
         const dump = await readRTCStatsDump(blob);
